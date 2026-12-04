@@ -274,11 +274,11 @@ func healthcheck() error {
 		}
 	}
 	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://" + addr + "/healthz")
+	resp, err := client.Get("http://" + addr + "/healthz") // #nosec G704 -- healthcheck of this server's own configured listen address
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unhealthy: %d", resp.StatusCode)
 	}

@@ -33,15 +33,15 @@ func main() {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/content/search/"):
 			q := r.URL.Query().Get("query")
-			fmt.Fprintf(w, `{"search-results":{"opensearch:totalResults":"1000","opensearch:itemsPerPage":"5","opensearch:startIndex":"0","entry":[`+
+			_, _ = fmt.Fprintf(w, `{"search-results":{"opensearch:totalResults":"1000","opensearch:itemsPerPage":"5","opensearch:startIndex":"0","entry":[`+
 				`{"dc:identifier":"SCOPUS_ID:1","dc:title":"Result for %s","prism:publicationName":"Nature","prism:coverDate":"2024-01-01","citedby-count":"7"}]}}`,
 				strings.ReplaceAll(q, `"`, ``))
 		case strings.HasPrefix(r.URL.Path, "/content/abstract/citation-count"):
-			fmt.Fprint(w, `{"abstract-citations-response":{"result":{"scopus_id":"1","citationcount":"7"}}}`)
+			_, _ = fmt.Fprint(w, `{"abstract-citations-response":{"result":{"scopus_id":"1","citationcount":"7"}}}`)
 		case strings.HasPrefix(r.URL.Path, "/content/abstract/"):
-			fmt.Fprint(w, `{"abstracts-retrieval-response":{"coredata":{"dc:identifier":"SCOPUS_ID:1","dc:title":"Paper","citedby-count":"7"}}}`)
+			_, _ = fmt.Fprint(w, `{"abstracts-retrieval-response":{"coredata":{"dc:identifier":"SCOPUS_ID:1","dc:title":"Paper","citedby-count":"7"}}}`)
 		case strings.HasPrefix(r.URL.Path, "/content/author/"):
-			fmt.Fprint(w, `{"author-retrieval-response":[{"coredata":{"dc:identifier":"AUTHOR_ID:1","document-count":"10"},"h-index":"5"}]}`)
+			_, _ = fmt.Fprint(w, `{"author-retrieval-response":[{"coredata":{"dc:identifier":"AUTHOR_ID:1","document-count":"10"},"h-index":"5"}]}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -41,12 +42,12 @@ func TestPurposeBindingTamperingAndExpiry(t *testing.T) {
 	k := ring(t, "a")
 	tok, _, _ := k.Seal("refresh", map[string]string{"x": "y"}, time.Hour)
 	var v map[string]string
-	if _, err := k.Open("access", tok, &v); err != ErrInvalidToken {
+	if _, err := k.Open("access", tok, &v); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal("a refresh token must not open as an access token")
 	}
 	b := []byte(tok)
 	b[len(b)-3] ^= 1
-	if _, err := k.Open("refresh", string(b), &v); err != ErrInvalidToken {
+	if _, err := k.Open("refresh", string(b), &v); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal("tampered token must fail")
 	}
 	now := time.Now()
@@ -54,7 +55,7 @@ func TestPurposeBindingTamperingAndExpiry(t *testing.T) {
 	short, _, _ := k.Seal("code", 1, time.Minute)
 	k.now = func() time.Time { return now.Add(2 * time.Minute) }
 	var n int
-	if _, err := k.Open("code", short, &n); err != ErrInvalidToken {
+	if _, err := k.Open("code", short, &n); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal("expired token must fail")
 	}
 }
@@ -71,7 +72,7 @@ func TestKeyRotation(t *testing.T) {
 	if !strings.HasPrefix(fresh, "v1.new.") {
 		t.Fatal("new tokens must use the newest key")
 	}
-	if _, err := ring(t, "new").Open("access", tok, &n); err != ErrInvalidToken {
+	if _, err := ring(t, "new").Open("access", tok, &n); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal("removing a key must revoke its tokens")
 	}
 }

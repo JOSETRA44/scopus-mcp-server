@@ -6,6 +6,7 @@ package httpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -23,8 +24,8 @@ import (
 
 // Header names for direct-key mode (CLI/IDE clients that cannot do OAuth).
 const (
-	HeaderAPIKey    = "X-Scopus-Api-Key"
-	HeaderInstToken = "X-Scopus-Inst-Token"
+	HeaderAPIKey    = "X-Scopus-Api-Key" // #nosec G101 -- header name, not a credential
+	HeaderInstToken = "X-Scopus-Inst-Token" // #nosec G101 -- header name, not a credential
 )
 
 // Options configure the HTTP handler.
@@ -206,7 +207,7 @@ func recoverer(next http.Handler, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if v := recover(); v != nil {
-				if v == http.ErrAbortHandler {
+				if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(v)
 				}
 				log.Error("panic serving request", "path", r.URL.Path, "panic", v)

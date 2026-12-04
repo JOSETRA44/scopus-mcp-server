@@ -319,7 +319,7 @@ func (s *Server) authorizePost(w http.ResponseWriter, r *http.Request) {
 	v.Set("iss", s.Issuer)
 	u.RawQuery = v.Encode()
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, u.String(), http.StatusFound)
+	http.Redirect(w, r, u.String(), http.StatusFound) // #nosec G710 -- redirect URI validated against the registered client before use
 }
 
 func validationMessage(err error) string {

@@ -248,8 +248,8 @@ func (c *Client) fetch(ctx context.Context, t tenant.Tenant, path string, params
 		}
 		c.recordQuota(ctx, t.ID, family, header)
 
-		switch {
-		case status == http.StatusOK:
+		switch status {
+		case http.StatusOK:
 			body, derr := decodeObject(raw)
 			if derr != nil {
 				return response{}, derr
@@ -261,7 +261,7 @@ func (c *Client) fetch(ctx context.Context, t tenant.Tenant, path string, params
 			}
 			return response{body: body, retrievedAt: &ts}, nil
 
-		case status == 429 || status == 500 || status == 502 || status == 503 || status == 504:
+		case 429, 500, 502, 503, 504:
 			kind := domain.KindAPI
 			if status == 429 {
 				kind = domain.KindRateLimit
@@ -282,12 +282,12 @@ func (c *Client) fetch(ctx context.Context, t tenant.Tenant, path string, params
 			waited += delay
 			continue
 
-		case status == 401 || status == 403:
+		case 401, 403:
 			// Never cached: an auth failure must not poison later calls.
 			return response{}, domain.NewError(domain.KindAuth, status,
 				"Scopus authentication failed (%d). Check your Elsevier API key, institutional token and endpoint entitlement.", status)
 
-		case status == 404:
+		case 404:
 			return response{}, domain.NewError(domain.KindNotFound, 404, "Resource not found in Scopus: %s", path)
 
 		default:
@@ -326,7 +326,7 @@ func (c *Client) do(ctx context.Context, t tenant.Tenant, u string) (int, http.H
 		}
 		return 0, nil, nil, domain.NewError(domain.KindNetwork, 0, "Could not connect to Scopus API: %s", redact(err.Error(), t.Credentials))
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, c.cfg.MaxBodyBytes+1))
 	if err != nil {
 		return 0, nil, nil, domain.NewError(domain.KindNetwork, 0, "Scopus response was interrupted.")
@@ -448,12 +448,12 @@ func retryDelay(h http.Header, attempt int, now time.Time) time.Duration {
 		}
 	}
 	base := math.Min(math.Pow(2, float64(attempt+1)), 16)
-	return time.Duration((base + rand.Float64()*0.5) * float64(time.Second))
+	return time.Duration((base + rand.Float64()*0.5) * float64(time.Second)) // #nosec G404 -- backoff jitter only, not security-sensitive
 }
 
 func (c *Client) cacheKey(tenantID, path string, params url.Values) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00GET\x00%s\x00%s", tenantID, path, params.Encode()) // Encode sorts keys
+	_, _ = fmt.Fprintf(h, "%s\x00GET\x00%s\x00%s", tenantID, path, params.Encode()) // Encode sorts keys
 	return "v1:" + hex.EncodeToString(h.Sum(nil))
 }
 

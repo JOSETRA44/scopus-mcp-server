@@ -86,11 +86,11 @@ func toolError(err error, authNote string) error {
 		return nil
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("The request was cancelled or timed out before Scopus answered.")
+		return errors.New("The request was cancelled or timed out before Scopus answered")
 	}
 	var de *domain.Error
 	if !errors.As(err, &de) {
-		return errors.New("Internal error while contacting Scopus.")
+		return errors.New("Internal error while contacting Scopus")
 	}
 	if de.Kind == domain.KindAuth && authNote != "" {
 		return errors.New(authNote)

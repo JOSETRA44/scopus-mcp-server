@@ -55,7 +55,7 @@ func main() {
 					continue
 				}
 				b, _ := io.ReadAll(resp.Body)
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				if resp.StatusCode != 200 || bytes.Contains(b, []byte(`"isError":true`)) {
 					fail.Add(1)
 					statuses.Store(fmt.Sprintf("%d %.120s", resp.StatusCode, b), true)
