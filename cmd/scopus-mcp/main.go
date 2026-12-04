@@ -275,11 +275,10 @@ func healthcheck() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/healthz", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/healthz", nil) //nolint:gosec // The CLI probes its own operator-configured listen address.
 	if err != nil {
 		return err
 	}
-	//nolint:gosec // The CLI probes its own operator-configured listen address.
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err

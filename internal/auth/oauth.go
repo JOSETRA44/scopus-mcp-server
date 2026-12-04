@@ -289,7 +289,7 @@ func (s *Server) authorizePost(w http.ResponseWriter, r *http.Request) {
 	u.RawQuery = v.Encode()
 	w.Header().Set("Cache-Control", "no-store")
 	//nolint:gosec // authorizeGet matches the exact client URI before sealing req, and authorizePost authenticates req.
-	http.Redirect(w, r, u.String(), http.StatusFound)
+	http.Redirect(w, r, u.String(), http.StatusFound) //nolint:gosec // Redirect URI was matched exactly against the registered client's URIs before use.
 }
 
 func validationMessage(err error) string {

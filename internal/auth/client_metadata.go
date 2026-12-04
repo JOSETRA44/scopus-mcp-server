@@ -44,17 +44,16 @@ func fetchClientMetadata(ctx context.Context, client *http.Client, id string) (c
 			return clientInfo{}, false
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, id, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, id, nil) //nolint:gosec // CIMD fetch: the dedicated transport dials only vetted public IPs and disallows proxies and redirects.
 	if err != nil {
 		return clientInfo{}, false
 	}
 	req.Header.Set("Accept", "application/json")
-	//nolint:gosec // The dedicated transport dials only vetted public IPs and disallows proxies and redirects.
 	resp, err := client.Do(req)
 	if err != nil {
 		return clientInfo{}, false
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if resp.StatusCode != http.StatusOK || err != nil || mediaType != "application/json" {
 		return clientInfo{}, false
