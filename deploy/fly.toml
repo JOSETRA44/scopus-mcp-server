@@ -1,6 +1,6 @@
 # Fly.io. Deploy with:
 #   fly launch --no-deploy --copy-config --config deploy/fly.toml
-#   fly secrets set SCOPUS_MCP_SECRET="$(scopus-mcp keygen)" REDIS_URL=...
+#   fly secrets set SCOPUS_MCP_SECRET=<redacted>
 #   fly deploy --config deploy/fly.toml
 app = "scopus-mcp"
 primary_region = "iad"
@@ -17,6 +17,8 @@ primary_region = "iad"
   auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 1
+  [http_service.http_options]
+    idle_timeout = 600
   [http_service.concurrency]
     type = "requests"
     soft_limit = 400
