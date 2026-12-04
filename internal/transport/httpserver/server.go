@@ -24,7 +24,7 @@ import (
 
 // Header names for direct-key mode (CLI/IDE clients that cannot do OAuth).
 const (
-	HeaderAPIKey    = "X-Scopus-Api-Key" // #nosec G101 -- header name, not a credential
+	HeaderAPIKey    = "X-Scopus-Api-Key"    // #nosec G101 -- header name, not a credential
 	HeaderInstToken = "X-Scopus-Inst-Token" // #nosec G101 -- header name, not a credential
 )
 

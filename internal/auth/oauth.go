@@ -6,9 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -52,11 +50,6 @@ type Server struct {
 	RefreshTTL time.Duration
 	Log        *slog.Logger
 	Events     EventRecorder
-}
-
-type clientInfo struct {
-	RedirectURIs []string `json:"r"`
-	Name         string   `json:"n,omitempty"`
 }
 
 type authRequest struct {
@@ -114,6 +107,7 @@ func (s *Server) metadata(w http.ResponseWriter, _ *http.Request) {
 		"issuer":                                         s.Issuer,
 		"authorization_endpoint":                         s.Issuer + "/oauth/authorize",
 		"token_endpoint":                                 s.Issuer + "/oauth/token",
+		"client_id_metadata_document_supported":          true,
 		"registration_endpoint":                          s.Issuer + "/oauth/register",
 		"response_types_supported":                       []string{"code"},
 		"response_modes_supported":                       []string{"query"},
@@ -181,41 +175,16 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func checkRedirectURI(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" || u.Fragment != "" || len(raw) > 2048 {
-		return errors.New("redirect_uri must be an absolute URL without a fragment")
-	}
-	switch u.Scheme {
-	case "https":
-		if u.Host == "" {
-			return errors.New("https redirect_uri needs a host")
-		}
-		return nil
-	case "http":
-		host := u.Hostname()
-		if host == "localhost" || net.ParseIP(host).IsLoopback() {
-			return nil
-		}
-		return errors.New("http redirect_uris are only allowed for loopback addresses")
-	case "javascript", "data", "file", "vbscript":
-		return errors.New("redirect_uri scheme is not allowed")
-	default:
-		// Private-use schemes for native apps (RFC 8252), e.g. cursor://...
-		if strings.Contains(u.Scheme, ".") || len(u.Scheme) > 2 {
-			return nil
-		}
-		return errors.New("redirect_uri scheme is not allowed")
-	}
-}
-
 func regError(w http.ResponseWriter, code, desc string) {
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": code, "error_description": desc})
 }
 
 // --- Authorization endpoint ---
 
-func (s *Server) client(clientID string) (clientInfo, bool) {
+func (s *Server) client(ctx context.Context, clientID string) (clientInfo, bool) {
+	if strings.HasPrefix(clientID, "https://") {
+		return fetchClientMetadata(ctx, clientMetadataHTTP, clientID)
+	}
 	var ci clientInfo
 	if _, err := s.Keys.Open(purposeClient, clientID, &ci); err != nil {
 		return ci, false
@@ -225,10 +194,10 @@ func (s *Server) client(clientID string) (clientInfo, bool) {
 
 func (s *Server) authorizeGet(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	ci, ok := s.client(q.Get("client_id"))
+	ci, ok := s.client(r.Context(), q.Get("client_id"))
 	redirect := q.Get("redirect_uri")
 	if !ok {
-		renderError(w, http.StatusBadRequest, "Unknown client. Ask your MCP client to register again.")
+		renderError(w, http.StatusBadRequest, "Unknown client or invalid client metadata. Restart the connection from your MCP client.")
 		return
 	}
 	if redirect == "" && len(ci.RedirectURIs) == 1 {
@@ -319,7 +288,8 @@ func (s *Server) authorizePost(w http.ResponseWriter, r *http.Request) {
 	v.Set("iss", s.Issuer)
 	u.RawQuery = v.Encode()
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, u.String(), http.StatusFound) // #nosec G710 -- redirect URI validated against the registered client before use
+	//nolint:gosec // authorizeGet matches the exact client URI before sealing req, and authorizePost authenticates req.
+	http.Redirect(w, r, u.String(), http.StatusFound)
 }
 
 func validationMessage(err error) string {
@@ -417,7 +387,7 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request) {
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 	var g tokenGrant
 	meta, err := s.Keys.Open(purposeRefresh, r.PostFormValue("refresh_token"), &g)
-	if err != nil {
+	if err != nil || g.Audience != s.Resource {
 		tokenError(w, http.StatusBadRequest, "invalid_grant", "Refresh token is invalid or expired.")
 		return
 	}
@@ -482,7 +452,7 @@ const TenantKey = "tenant"
 func (s *Server) VerifyAccessToken(_ context.Context, token string, _ *http.Request) (*sdkauth.TokenInfo, error) {
 	var g tokenGrant
 	meta, err := s.Keys.Open(purposeAccess, token, &g)
-	if err != nil || !sameResource(g.Audience, s.Resource) {
+	if err != nil || g.Audience != s.Resource {
 		return nil, sdkauth.ErrInvalidToken
 	}
 	t := s.Tenants.New(g.Creds)

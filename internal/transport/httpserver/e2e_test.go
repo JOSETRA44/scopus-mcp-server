@@ -155,6 +155,7 @@ func postToken(t *testing.T, base string, form url.Values, want int) map[string]
 }
 
 type headerRT struct {
+	t  *testing.T
 	h  http.Header
 	rt http.RoundTripper
 }
@@ -164,13 +165,17 @@ func (h headerRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	for k, v := range h.h {
 		r.Header[k] = v
 	}
-	return h.rt.RoundTrip(r)
+	resp, err := h.rt.RoundTrip(r)
+	if err == nil && (r.Header.Get("Mcp-Session-Id") != "" || resp.Header.Get("Mcp-Session-Id") != "") {
+		h.t.Error("stateless MCP must not send a session ID")
+	}
+	return resp, err
 }
 
 func (e *env) session(t *testing.T, h http.Header) *mcp.ClientSession {
 	t.Helper()
 	tr := &mcp.StreamableClientTransport{Endpoint: e.srv.URL + "/mcp",
-		HTTPClient: &http.Client{Transport: headerRT{h, http.DefaultTransport}}}
+		HTTPClient: &http.Client{Transport: headerRT{t, h, http.DefaultTransport}}}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e"}, nil).Connect(context.Background(), tr, nil)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
@@ -198,6 +203,13 @@ func TestOAuthFlowEndToEnd(t *testing.T) {
 	e := newEnv(t, false)
 	access, refresh, clientID := e.oauthFlow(t, "alice-key")
 	cs := e.session(t, http.Header{"Authorization": {"Bearer " + access}})
+	tools, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tools.Tools) != 12 {
+		t.Fatalf("tools/list returned %d tools, want 12", len(tools.Tools))
+	}
 	if got := titleFrom(t, cs); got != "for alice-key" {
 		t.Fatalf("title %q", got)
 	}
@@ -229,10 +241,10 @@ func TestUnauthenticatedGetsDiscoveryChallenge(t *testing.T) {
 	}
 	resp.Body.Close()
 	wa := resp.Header.Get("WWW-Authenticate")
-	if resp.StatusCode != 401 || !strings.Contains(wa, `resource_metadata="`+e.srv.URL+`/.well-known/oauth-protected-resource"`) {
+	if resp.StatusCode != 401 || !strings.HasPrefix(wa, "Bearer ") || !strings.Contains(wa, `resource_metadata="`+e.srv.URL+`/.well-known/oauth-protected-resource"`) {
 		t.Fatalf("challenge: %d %q", resp.StatusCode, wa)
 	}
-	for _, p := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server"} {
+	for _, p := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"} {
 		r, err := http.Get(e.srv.URL + p)
 		if err != nil || r.StatusCode != 200 {
 			t.Fatalf("%s: %v", p, err)
@@ -240,11 +252,17 @@ func TestUnauthenticatedGetsDiscoveryChallenge(t *testing.T) {
 		var m map[string]any
 		json.NewDecoder(r.Body).Decode(&m)
 		r.Body.Close()
-		if p == "/.well-known/oauth-authorization-server" && m["code_challenge_methods_supported"].([]any)[0] != "S256" {
-			t.Fatalf("metadata: %v", m)
-		}
-		if p == "/.well-known/oauth-protected-resource" && m["resource"] != e.srv.URL+"/mcp" {
-			t.Fatalf("prm: %v", m)
+		if p == "/.well-known/oauth-authorization-server" {
+			methods, _ := m["code_challenge_methods_supported"].([]any)
+			if m["issuer"] != e.srv.URL || m["client_id_metadata_document_supported"] != true ||
+				len(methods) != 1 || methods[0] != "S256" {
+				t.Fatalf("metadata: %v", m)
+			}
+		} else {
+			servers, _ := m["authorization_servers"].([]any)
+			if m["resource"] != e.srv.URL+"/mcp" || len(servers) != 1 || servers[0] != e.srv.URL {
+				t.Fatalf("prm: %v", m)
+			}
 		}
 	}
 }

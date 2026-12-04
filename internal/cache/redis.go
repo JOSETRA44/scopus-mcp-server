@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -20,7 +21,7 @@ type Redis struct {
 func (r Redis) Get(ctx context.Context, key string) (Entry, bool) {
 	b, err := r.Client.Get(ctx, r.Prefix+key).Bytes()
 	if err != nil {
-		if err != redis.Nil && r.Log != nil {
+		if !errors.Is(err, redis.Nil) && r.Log != nil {
 			r.Log.Warn("redis cache get failed", "err", err)
 		}
 		return Entry{}, false

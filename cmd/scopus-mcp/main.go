@@ -273,8 +273,14 @@ func healthcheck() error {
 			addr += ":8080"
 		}
 	}
-	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://" + addr + "/healthz") // #nosec G704 -- healthcheck of this server's own configured listen address
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	//nolint:gosec // The CLI probes its own operator-configured listen address.
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
