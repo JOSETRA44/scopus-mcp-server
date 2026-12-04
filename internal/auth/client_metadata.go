@@ -44,7 +44,7 @@ func fetchClientMetadata(ctx context.Context, client *http.Client, id string) (c
 			return clientInfo{}, false
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, id, nil) //nolint:gosec // CIMD fetch: the dedicated transport dials only vetted public IPs and disallows proxies and redirects.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, id, nil)
 	if err != nil {
 		return clientInfo{}, false
 	}

@@ -18,3 +18,22 @@ linters:
         linters: [gosec, noctx, bodyclose, errcheck]
       - path: scripts/
         linters: [gosec, noctx]
+      # gosec taint findings (G704/G710) anchor on the sink call, where
+      # //nolint does not suppress them in golangci-lint v2. Each site is
+      # reviewed and safe for the reason recorded at the call site:
+      # - oauth.go: redirect URI matched exactly against the client's
+      #   registered URIs before the redirect is issued.
+      # - client_metadata.go: CIMD fetch through a dedicated transport
+      #   that dials only vetted public IPs, no proxies, no redirects,
+      #   16 KiB cap (see newPublicTransport).
+      # - cmd/scopus-mcp/main.go: healthcheck probes this server's own
+      #   operator-configured listen address.
+      - path: internal/auth/oauth\.go
+        text: "G710"
+        linters: [gosec]
+      - path: internal/auth/client_metadata\.go
+        text: "G704"
+        linters: [gosec]
+      - path: cmd/scopus-mcp/main\.go
+        text: "G704"
+        linters: [gosec]
