@@ -14,3 +14,16 @@
 - Prometheus metrics, health/readiness probes, structured logs with credential redaction.
 - Docker image, Compose (Caddy + Redis), Kubernetes, Cloud Run and Fly.io manifests;
   CI (tests, lint, govulncheck, image build) and tag-based releases with GoReleaser.
+- Client ID Metadata Documents (CIMD) as an alternative to dynamic client registration,
+  so clients that identify with an HTTPS metadata document (as ChatGPT prefers) can
+  connect; the metadata fetch is SSRF-hardened (public IPs only, no proxies or
+  redirects, 16 KiB cap). See docs/CONNECTOR-COMPLIANCE.md for the full audit of the
+  ChatGPT/Claude connector requirements (RFC 9728/8414 discovery, PKCE S256,
+  `WWW-Authenticate` challenge, explicit tool annotations).
+
+### Changed
+- Token audience is now matched exactly against the public `/mcp` URL when tokens are
+  issued, accepted and refreshed.
+- Toolchain pinned to Go 1.26.11 (govulncheck clean).
+- Fly.io manifest: HTTP `idle_timeout` raised to 600 s so long-running
+  `scopus_analyze_results` calls are not cut off by the proxy.
