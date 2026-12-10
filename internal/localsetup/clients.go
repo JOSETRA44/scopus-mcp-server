@@ -160,7 +160,7 @@ func (c Client) edit(env Env, dryRun bool, mutate func(map[string]any) bool) (Ch
 	case errors.Is(err, fs.ErrNotExist):
 		doc = map[string]any{}
 	case err != nil:
-		return ch, fmt.Errorf("%s is not plain JSON (%v); add the entry by hand with `scopus-mcp config print %s`", path, err, c.ID)
+		return ch, fmt.Errorf("%s is not plain JSON; add the entry by hand with `scopus-mcp config print %s`: %w", path, c.ID, err)
 	default:
 		ch.Before, _ = os.ReadFile(path) // #nosec G304 -- known client config path
 	}

@@ -57,20 +57,13 @@ Clients that support MCP OAuth can omit `headers` and authenticate in the browse
 
 ## Fully local (no server)
 
-Run the same binary over stdio with your key:
+Install the binary and run `scopus-mcp setup`: it saves your key on your computer and
+configures Claude Desktop, Claude Code, Cursor, VS Code and Windsurf for you. Claude Desktop
+users can instead double-click the `scopus-mcp.mcpb` extension. See [LOCAL.md](LOCAL.md).
 
-```json
-{
-  "mcpServers": {
-    "scopus": {
-      "command": "scopus-mcp",
-      "env": { "SCOPUS_API_KEY": "your-key" }
-    }
-  }
-}
-```
-
-or with Docker: `"command": "docker", "args": ["run", "-i", "--rm", "-e", "SCOPUS_API_KEY", "ghcr.io/josetra44/scopus-mcp-server", "stdio"]`.
+For any other client, `scopus-mcp config print <client>` prints the entry to paste. It is
+simply `{"command": "/path/to/scopus-mcp", "args": ["stdio"]}`; the key is read from the saved
+file, or from `SCOPUS_API_KEY` if you prefer to pass it in the client's `env`.
 
 ## Troubleshooting
 

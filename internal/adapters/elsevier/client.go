@@ -181,13 +181,9 @@ func (c *Client) get(ctx context.Context, path string, params url.Values) (respo
 	bypass := app.CacheBypassed(ctx)
 
 	if !bypass && c.cfg.CacheTTL > 0 {
-		if e, hit := c.cache.Get(ctx, key); hit {
+		if r, hit := c.cached(ctx, key); hit {
 			c.observeCache(true)
-			body, err := decodeObject(e.Body)
-			if err == nil {
-				ts := e.FetchedAt.UTC().Format("2006-01-02T15:04:05Z")
-				return response{body: body, retrievedAt: &ts}, nil
-			}
+			return r, nil
 		}
 		c.observeCache(false)
 	}
@@ -198,6 +194,13 @@ func (c *Client) get(ctx context.Context, path string, params url.Values) (respo
 		return c.fetch(ctx, t, path, params, key, bypass)
 	}
 	ch := c.group.DoChan(key, func() (any, error) {
+		// Re-check the cache: an identical flight may have completed between
+		// this caller's cache miss and joining the group.
+		if c.cfg.CacheTTL > 0 {
+			if r, hit := c.cached(ctx, key); hit {
+				return r, nil
+			}
+		}
 		// Detach from the first caller's cancellation; others may still wait.
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.cfg.RequestTimeout+c.cfg.MaxWait+5*time.Second)
 		defer cancel()
@@ -213,6 +216,20 @@ func (c *Client) get(ctx context.Context, path string, params url.Values) (respo
 	case <-ctx.Done():
 		return response{}, ctx.Err()
 	}
+}
+
+// cached returns a decoded cache entry with its original retrieval time.
+func (c *Client) cached(ctx context.Context, key string) (response, bool) {
+	e, hit := c.cache.Get(ctx, key)
+	if !hit {
+		return response{}, false
+	}
+	body, err := decodeObject(e.Body)
+	if err != nil {
+		return response{}, false
+	}
+	ts := e.FetchedAt.UTC().Format("2006-01-02T15:04:05Z")
+	return response{body: body, retrievedAt: &ts}, true
 }
 
 func (c *Client) fetch(ctx context.Context, t tenant.Tenant, path string, params url.Values, key string, bypass bool) (response, error) {

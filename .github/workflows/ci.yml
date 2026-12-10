@@ -59,14 +59,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
           args: check
+      # Full release pipeline (universal macOS binary, archives, checksums,
+      # Docker images from Dockerfile.release) without publishing anything.
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: build --snapshot --clean
+          args: release --snapshot --clean --skip=publish
       - name: package .mcpb and npm
         run: |
           npm install -g @anthropic-ai/mcpb@2.1.2

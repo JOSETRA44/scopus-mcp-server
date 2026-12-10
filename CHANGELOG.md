@@ -1,8 +1,22 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.0] — 2026-12-10
 
-### Added
+First release of the Go server.
+
+### Added (local use)
+- `scopus-mcp setup`: bilingual wizard (English/Spanish) that checks the user's own Elsevier key and
+  saves it privately (0600, atomic write). It reads keys saved by the Python `scopus setup`.
+- `scopus-mcp install|uninstall <client>`: registers the server with Claude Desktop, Claude Code,
+  Cursor, VS Code and Windsurf. It keeps other entries, writes a `.bak` backup, supports `--dry-run`,
+  and never writes the key into client files.
+- `scopus-mcp doctor`, `config print` and `logout`. stdio mode now uses the saved key when
+  `SCOPUS_API_KEY` is not set.
+- Distribution: install scripts with SHA-256 verification (`install.sh`, `install.ps1`), a Claude
+  Desktop extension (`scopus-mcp.mcpb`), npm packages (`npx -y scopus-mcp-server`), and an MCP
+  Registry entry. CI rehearses the release on every push.
+
+### Added (server)
 - Go rewrite of the Scopus MCP server as a remote, multi-tenant service.
 - Each user connects with their own Elsevier API key: OAuth 2.1 (dynamic client registration,
   PKCE, consent page, rotating refresh tokens) with keys sealed inside tokens, or the

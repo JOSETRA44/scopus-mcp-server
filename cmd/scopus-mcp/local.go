@@ -50,14 +50,14 @@ func (u *ui) t(en, es string) string {
 	return en
 }
 
-func (u *ui) say(en, es string, args ...any) { fmt.Fprintf(u.out, u.t(en, es)+"\n", args...) }
+func (u *ui) say(en, es string, args ...any) { _, _ = fmt.Fprintf(u.out, u.t(en, es)+"\n", args...) }
 
 func (u *ui) interactive() bool { return term.IsTerminal(int(u.inFile.Fd())) }
 
 func (u *ui) line(prompt string) (string, error) {
-	fmt.Fprint(u.out, prompt)
+	_, _ = fmt.Fprint(u.out, prompt)
 	s, err := u.in.ReadString('\n')
-	if err != nil && !(errors.Is(err, io.EOF) && s != "") {
+	if err != nil && (!errors.Is(err, io.EOF) || s == "") {
 		return "", err
 	}
 	return strings.TrimSpace(s), nil
@@ -67,9 +67,9 @@ func (u *ui) secret(prompt string) (string, error) {
 	if !u.interactive() {
 		return u.line(prompt)
 	}
-	fmt.Fprint(u.out, prompt)
+	_, _ = fmt.Fprint(u.out, prompt)
 	b, err := term.ReadPassword(int(u.inFile.Fd()))
-	fmt.Fprintln(u.out)
+	_, _ = fmt.Fprintln(u.out)
 	return strings.TrimSpace(string(b)), err
 }
 
@@ -107,6 +107,13 @@ func verifyKey(ctx context.Context, cfg platform.Config, creds domain.Credential
 	default:
 		return false, false, err.Error()
 	}
+}
+
+// claude runs the Claude Code CLI with a bounded time.
+func claude(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "claude", args...).CombinedOutput() // #nosec G204 -- fixed program; arguments built by this binary
 }
 
 func runSetup(args []string) error {
@@ -299,8 +306,8 @@ func installClients(u *ui, env localsetup.Env, ids []string, dryRun bool) error 
 				continue
 			}
 			// Replace a previous registration so upgrades keep working.
-			_ = exec.Command("claude", "mcp", "remove", "--scope", "user", localsetup.ServerName).Run() // #nosec G204 -- fixed arguments
-			if out, err := exec.Command("claude", args...).CombinedOutput(); err != nil {               // #nosec G204 -- args built from this binary's path
+			_, _ = claude("mcp", "remove", "--scope", "user", localsetup.ServerName)
+			if out, err := claude(args...); err != nil {
 				u.say("✗ Claude Code: %s", "✗ Claude Code: %s", strings.TrimSpace(string(out)))
 				failed = append(failed, id)
 				continue
@@ -322,9 +329,9 @@ func installClients(u *ui, env localsetup.Env, ids []string, dryRun bool) error 
 			msg := u.t("✓ %s configured: %s", "✓ %s configurado: %s")
 			if ch.Backup != "" {
 				msg += u.t(" (backup: %s)", " (copia: %s)")
-				fmt.Fprintf(u.out, msg+"\n", c.Name, ch.Path, ch.Backup)
+				_, _ = fmt.Fprintf(u.out, msg+"\n", c.Name, ch.Path, ch.Backup)
 			} else {
-				fmt.Fprintf(u.out, msg+"\n", c.Name, ch.Path)
+				_, _ = fmt.Fprintf(u.out, msg+"\n", c.Name, ch.Path)
 			}
 		}
 	}
@@ -367,7 +374,7 @@ func runInstall(args []string, uninstall bool) error {
 	for _, id := range ids {
 		if id == "claude-code" {
 			if _, err := exec.LookPath("claude"); err == nil && !*dry {
-				_ = exec.Command("claude", "mcp", "remove", "--scope", "user", localsetup.ServerName).Run() // #nosec G204 -- fixed arguments
+				_, _ = claude("mcp", "remove", "--scope", "user", localsetup.ServerName)
 				u.say("✓ Claude Code entry removed.", "✓ Entrada de Claude Code eliminada.")
 			}
 			continue
@@ -474,7 +481,7 @@ func runDoctor(args []string) error {
 		}
 	}
 	if _, err := exec.LookPath("claude"); err == nil {
-		out, _ := exec.Command("claude", "mcp", "get", localsetup.ServerName).CombinedOutput() // #nosec G204 -- fixed arguments
+		out, _ := claude("mcp", "get", localsetup.ServerName)
 		if strings.Contains(string(out), "scopus-mcp") || strings.Contains(string(out), "scopus-mcp-server") {
 			u.say("  ✓ %-15s user scope", "  ✓ %-15s ámbito de usuario", "Claude Code")
 		} else {

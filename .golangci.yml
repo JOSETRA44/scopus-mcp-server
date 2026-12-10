@@ -12,6 +12,9 @@ linters:
     gosec:
       excludes:
         - G104 # unhandled errors are checked by errcheck where they matter
+    misspell:
+      # The local CLI is bilingual (English/Spanish) on purpose.
+      ignore-rules: [clientes, configurado, configurar]
   exclusions:
     rules:
       - path: _test\.go
@@ -28,6 +31,12 @@ linters:
       #   16 KiB cap (see newPublicTransport).
       # - cmd/scopus-mcp/main.go: healthcheck probes this server's own
       #   operator-configured listen address.
+      # - internal/localsetup: files are only the user's own MCP client
+      #   configs and credentials, at fixed paths under the user's home or
+      #   config folder (see Clients / CredentialsPath), never request input.
+      - path: internal/localsetup/
+        text: "G70[34]"
+        linters: [gosec]
       - path: internal/auth/oauth\.go
         text: "G710"
         linters: [gosec]

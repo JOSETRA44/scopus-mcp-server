@@ -40,7 +40,18 @@ with a message naming the variable. Secrets are never printed.
 
 ## Local mode (`scopus-mcp` / `scopus-mcp stdio`)
 
+The key is resolved in this order:
+
+1. `SCOPUS_API_KEY` / `SCOPUS_INST_TOKEN` environment variables (as set by a client's `env`
+   block or the Claude Desktop extension).
+2. The file saved by `scopus-mcp setup`: `credentials.env` in the user configuration folder
+   (`~/Library/Application Support/scopus-mcp/` on macOS, `$XDG_CONFIG_HOME/scopus-mcp/` (default `~/.config/scopus-mcp/`) on Linux,
+   `%APPDATA%\scopus-mcp\` on Windows), with owner-only permissions.
+3. The file written by the Python package's `scopus setup` (same path on macOS/Linux;
+   `%LOCALAPPDATA%\scopus-mcp\scopus-mcp\` on Windows).
+
 | Variable | Description |
 |---|---|
-| `SCOPUS_API_KEY` | **Required.** Your own Elsevier key. |
+| `SCOPUS_API_KEY` | Your own Elsevier key (optional if saved with `scopus-mcp setup`). |
 | `SCOPUS_INST_TOKEN` | Optional institutional token. |
+| `SCOPUS_MCP_LAUNCHER` | Set to `npx` by the npm launcher so `scopus-mcp install` writes `npx -y scopus-mcp-server stdio`. |
