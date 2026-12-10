@@ -38,6 +38,6 @@ First release of the Go server.
 ### Changed
 - Token audience is now matched exactly against the public `/mcp` URL when tokens are
   issued, accepted and refreshed.
-- Toolchain pinned to Go 1.26.11 (govulncheck clean).
+- Toolchain pinned to Go 1.26.12 (fixes GO-2026-7049, -7051 and -7052 in net/http; govulncheck clean).
 - Fly.io manifest: HTTP `idle_timeout` raised to 600 s so long-running
   `scopus_analyze_results` calls are not cut off by the proxy.

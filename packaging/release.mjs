@@ -29,11 +29,15 @@ mkdirSync(out, { recursive: true });
 
 const artifacts = JSON.parse(readFileSync(path.join(dist, "artifacts.json"), "utf8"));
 function binary(goos, goarch) {
-  const types = goarch === "all" ? ["Universal Binary"] : ["Binary"];
-  const a = artifacts.find(
-    (x) => types.includes(x.type) && x.goos === goos && x.goarch === goarch && /scopus-mcp(\.exe)?$/.test(x.path)
-  );
-  if (!a) throw new Error(`no ${goos}/${goarch} binary in artifacts.json`);
+  const isBinary = (x) => /scopus-mcp(\.exe)?$/.test(x.path) && x.goos === goos;
+  const a =
+    goarch === "all"
+      ? artifacts.find((x) => isBinary(x) && (/universal/i.test(x.type) || x.goarch === "all"))
+      : artifacts.find((x) => isBinary(x) && x.type === "Binary" && x.goarch === goarch);
+  if (!a) {
+    const seen = artifacts.filter((x) => x.goos === goos).map((x) => `${x.type} ${x.goos}/${x.goarch} ${x.path}`);
+    throw new Error(`no ${goos}/${goarch} binary in artifacts.json; found:\n  ${seen.join("\n  ")}`);
+  }
   return path.resolve(root, a.path);
 }
 

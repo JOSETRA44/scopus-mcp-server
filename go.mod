@@ -1,6 +1,6 @@
 module github.com/JOSETRA44/scopus-mcp-server
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/google/jsonschema-go v0.4.3
