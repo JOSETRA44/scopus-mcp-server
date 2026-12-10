@@ -45,6 +45,46 @@ jobs:
           go-version-file: go.mod
       - run: go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
 
+  # Rehearses the release without publishing: GoReleaser config, universal
+  # macOS binary, .mcpb bundle, npm packages and the install script.
+  release-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: check
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: build --snapshot --clean
+      - name: package .mcpb and npm
+        run: |
+          npm install -g @anthropic-ai/mcpb@2.1.2
+          node packaging/release.mjs mcpb 0.0.0-ci
+          node packaging/release.mjs npm 0.0.0-ci
+          for d in dist/packages/npm/*/; do (cd "$d" && npm pack --dry-run >/dev/null); done
+          mcpb info dist/packages/scopus-mcp.mcpb
+      - name: install.sh against a local mirror
+        run: |
+          sh -n install.sh
+          mirror=$(mktemp -d); mkdir -p "$mirror/v0.0.0-ci" stage
+          bin=$(jq -r '.[] | select(.type=="Binary" and .goos=="linux" and .goarch=="amd64") | .path' dist/artifacts.json)
+          cp "$bin" README.md LICENSE stage/
+          tar czf "$mirror/v0.0.0-ci/scopus-mcp_0.0.0-ci_linux_amd64.tar.gz" -C stage .
+          (cd "$mirror/v0.0.0-ci" && sha256sum *.tar.gz > checksums.txt)
+          SCOPUS_MCP_VERSION=0.0.0-ci SCOPUS_MCP_DOWNLOAD_BASE="file://$mirror" SCOPUS_MCP_INSTALL_DIR="$RUNNER_TEMP/bin" sh install.sh
+          "$RUNNER_TEMP/bin/scopus-mcp" version
+
   docker:
     runs-on: ubuntu-latest
     steps:

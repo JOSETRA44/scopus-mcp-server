@@ -11,8 +11,20 @@ builds:
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
 
+# Universal macOS binary for the Claude Desktop extension (.mcpb). Per-arch
+# binaries are kept (replace: false) for the archives, npm and install.sh.
+universal_binaries:
+  - id: scopus-mcp-universal
+    ids: [scopus-mcp]
+    name_template: scopus-mcp
+    replace: false
+
 archives:
-  - formats: [tar.gz]
+  # Stable names used by install.sh / install.ps1:
+  #   scopus-mcp_<version>_<os>_<arch>.tar.gz  (zip on Windows)
+  - ids: [scopus-mcp]
+    name_template: "scopus-mcp_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
     format_overrides:
       - goos: windows
         formats: [zip]

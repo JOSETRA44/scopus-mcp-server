@@ -1,7 +1,12 @@
 name: Release
 
-# Push a tag like v0.1.0 to publish binaries (GitHub Release) and a
-# multi-arch image to ghcr.io. Uses only the built-in GITHUB_TOKEN.
+# Push a tag like v0.1.0. This publishes, using only the built-in
+# GITHUB_TOKEN (plus an optional NPM_TOKEN secret for npm):
+#   - binaries for Linux/macOS/Windows (amd64/arm64) + checksums.txt
+#   - the multi-arch image ghcr.io/josetra44/scopus-mcp-server
+#   - the Claude Desktop extension scopus-mcp.mcpb
+#   - npm packages (only if the NPM_TOKEN secret exists)
+#   - the MCP Registry entry (GitHub OIDC; best effort)
 on:
   push:
     tags: ["v*"]
@@ -9,6 +14,7 @@ on:
 permissions:
   contents: write
   packages: write
+  id-token: write # npm provenance and MCP Registry login
 
 jobs:
   release:
@@ -20,6 +26,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -27,9 +37,53 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: goreleaser/goreleaser-action@v6
+
+      - name: GoReleaser (binaries, archives, checksums, image)
+        uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Claude Desktop extension (.mcpb)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm install -g @anthropic-ai/mcpb@2.1.2
+          node packaging/release.mjs mcpb "$GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" dist/packages/scopus-mcp.mcpb --clobber
+
+      - name: Build npm packages
+        run: node packaging/release.mjs npm "$GITHUB_REF_NAME"
+
+      - name: Publish npm packages
+        id: npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::notice::NPM_TOKEN secret not set; skipping npm publish (see docs/RELEASING.md)."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          while read -r dir; do
+            [ -n "$dir" ] && npm publish "$dir" --provenance --access public
+          done < dist/packages/npm/publish-order.txt
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to the MCP Registry
+        continue-on-error: true
+        env:
+          NPM_PUBLISHED: ${{ steps.npm.outputs.published }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          filter='.version = $v | .packages |= map(.version = $v | if .registryType == "oci" then .identifier = ("ghcr.io/josetra44/scopus-mcp-server:" + $v) else . end)'
+          if [ "$NPM_PUBLISHED" != "true" ]; then
+            filter="$filter | .packages |= map(select(.registryType != \"npm\"))"
+          fi
+          jq --arg v "$version" "$filter" server.json > server.release.json
+          mv server.release.json server.json
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
