@@ -1,10 +1,4 @@
-// Command scopus-mcp is the Scopus MCP server.
-//
-//	scopus-mcp            run over stdio for a single local user (SCOPUS_API_KEY)
-//	scopus-mcp serve      run the remote multi-tenant HTTP server
-//	scopus-mcp keygen     print a new random secret for SCOPUS_MCP_SECRET
-//	scopus-mcp healthcheck  probe a local server (for container HEALTHCHECK)
-//	scopus-mcp version
+// Command scopus-mcp is the Scopus MCP server. Run `scopus-mcp help`.
 package main
 
 import (
@@ -25,6 +19,7 @@ import (
 	"github.com/JOSETRA44/scopus-mcp-server/internal/auth"
 	"github.com/JOSETRA44/scopus-mcp-server/internal/cache"
 	"github.com/JOSETRA44/scopus-mcp-server/internal/domain"
+	"github.com/JOSETRA44/scopus-mcp-server/internal/localsetup"
 	"github.com/JOSETRA44/scopus-mcp-server/internal/platform"
 	"github.com/JOSETRA44/scopus-mcp-server/internal/ratelimit"
 	"github.com/JOSETRA44/scopus-mcp-server/internal/tenant"
@@ -37,10 +32,34 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
+const usage = `scopus-mcp — Scopus MCP server
+
+On your computer (single user, your own Elsevier key):
+  scopus-mcp setup              save your API key privately and configure MCP clients
+  scopus-mcp install <client>   add this server to a client: all, claude-desktop,
+                                claude-code, cursor, vscode, windsurf  [--dry-run]
+  scopus-mcp uninstall <client> remove it from a client
+  scopus-mcp config print [client]  print the configuration snippet to paste by hand
+  scopus-mcp doctor [--offline] check key, clients and Elsevier access
+  scopus-mcp logout             delete the saved key
+  scopus-mcp [stdio]            run the server over stdio (what clients launch)
+
+As a remote service (many users, each with their own key):
+  scopus-mcp serve              HTTP server with OAuth; see docs/DEPLOYMENT.md
+  scopus-mcp keygen             print a new random SCOPUS_MCP_SECRET
+  scopus-mcp healthcheck        probe a local server (container HEALTHCHECK)
+
+  scopus-mcp version
+`
+
 func main() {
 	cmd := "stdio"
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
+	}
+	var args []string
+	if len(os.Args) > 2 {
+		args = os.Args[2:]
 	}
 	var err error
 	switch cmd {
@@ -48,6 +67,18 @@ func main() {
 		err = runStdio()
 	case "serve":
 		err = runHTTP()
+	case "setup":
+		err = runSetup(args)
+	case "install":
+		err = runInstall(args, false)
+	case "uninstall":
+		err = runInstall(args, true)
+	case "config":
+		err = runConfig(args)
+	case "doctor":
+		err = runDoctor(args)
+	case "logout":
+		err = runLogout(args)
 	case "keygen":
 		b := make([]byte, 32)
 		_, _ = rand.Read(b)
@@ -57,9 +88,9 @@ func main() {
 	case "version", "--version", "-v":
 		fmt.Println(version)
 	case "help", "--help", "-h":
-		fmt.Fprintln(os.Stderr, "usage: scopus-mcp [stdio|serve|keygen|healthcheck|version]")
+		fmt.Print(usage)
 	default:
-		err = fmt.Errorf("unknown command %q; use stdio, serve, keygen, healthcheck or version", cmd)
+		err = fmt.Errorf("unknown command %q; run `scopus-mcp help`", cmd)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "scopus-mcp:", err)
@@ -116,10 +147,17 @@ func runStdio() error {
 	}
 	// stdout carries the protocol: logs go to stderr only.
 	log := platform.NewLogger(os.Stderr, cfg.LogLevel, "text")
-	creds := domain.Credentials{APIKey: cfg.APIKey, InstToken: cfg.InstToken}.Normalize()
-	if err := creds.Validate(); err != nil {
-		return errors.New("set SCOPUS_API_KEY (and optionally SCOPUS_INST_TOKEN) for local stdio mode")
+	// Environment variables win; otherwise the key saved by `scopus-mcp setup`
+	// (or by the Python package's `scopus setup`).
+	loaded, err := localsetup.Load(localsetup.OSEnv{})
+	if err != nil {
+		return err
 	}
+	creds := loaded.Credentials.Normalize()
+	if err := creds.Validate(); err != nil {
+		return errors.New("no Elsevier API key found: run `scopus-mcp setup`, or set SCOPUS_API_KEY")
+	}
+	log.Debug("credentials loaded", "source", string(loaded.Source))
 	d, err := build(cfg, log, nil)
 	if err != nil {
 		return err

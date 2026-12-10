@@ -38,6 +38,9 @@ func main() {
 				strings.ReplaceAll(q, `"`, ``))
 		case strings.HasPrefix(r.URL.Path, "/content/abstract/citation-count"):
 			_, _ = fmt.Fprint(w, `{"abstract-citations-response":{"result":{"scopus_id":"1","citationcount":"7"}}}`)
+		case r.URL.Path == "/content/abstract/citations":
+			_, _ = fmt.Fprint(w, `{"abstract-citations-response":{"citeInfoMatrix":{"citeInfoMatrixXML":{"citationMatrix":{"citeCount":"7",`+
+				`"columnHeading":[{"@type":"YEAR","$":"2025"},{"@type":"YEAR","$":"2026"}],"citeCountHeader":{"columnValue":["3","4"]}}}}}}`)
 		case strings.HasPrefix(r.URL.Path, "/content/abstract/"):
 			_, _ = fmt.Fprint(w, `{"abstracts-retrieval-response":{"coredata":{"dc:identifier":"SCOPUS_ID:1","dc:title":"Paper","citedby-count":"7"}}}`)
 		case strings.HasPrefix(r.URL.Path, "/content/author/"):
